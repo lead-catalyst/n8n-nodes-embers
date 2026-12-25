@@ -1,0 +1,1077 @@
+{
+  "name": "Embers LinkedIn Signals to AI Opener, Slack Approval, HubSpot, HeyReach & ICP Feedback Loop",
+  "nodes": [
+    {
+      "id": "sticky-overview",
+      "name": "Overview & Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -220
+      ],
+      "parameters": {
+        "color": 3,
+        "width": 480,
+        "height": 820,
+        "content": "## Embers Signal-to-Pipeline GTM Engine\n\n### How it works\n1. **Verified Signal Intake:** Receives signed Embers LinkedIn buying-signal webhooks (`lead.created`, `lead.engagement.added`, `lead.changed`), verifies HMAC-SHA256 automatically via `Embers Trigger`, normalizes fields, and deduplicates by LinkedIn URN.\n2. **3-Tier ICP Routing:** Splits leads into **Hot ICP (score >= 80)**, **Warm ICP (60 to 79)**, and **Low / Non-ICP**.\n3. **Human-in-the-Loop Fast Track (Hot ICP):** Calls Embers to draft a signal-grounded opener, then posts an interactive Slack approval card (`Approve & Enroll` vs `Reject as Non-ICP`).\n4. **Closed-Loop Execution:**\n   - **Approved:** Checks for stored email before HubSpot upsert, pushes the lead to HeyReach via Embers, and updates lead status to `contacted`.\n   - **Rejected:** Sends negative ICP feedback to Embers to improve future scoring and marks the lead `dismissed`.\n5. **Warm Nurture & Ops Safety:** Warm ICP leads sync to HubSpot and `#warm-signals`; borderline leads log to `#icp-tuning`; malformed payloads alert `#ops-alerts`.\n\n### Prerequisites\n- Install the verified community node **`n8n-nodes-embers`**.\n- Create a **Read and write** Workspace API key (`emb_live_...`) in Embers (**Settings > API and webhooks**, Solo plan or above).\n- Connect **Slack** and **HubSpot** credentials in n8n.\n\n### Setup steps\n1. Select your **Embers API** credential and workspace on all Embers nodes.\n2. Replace the Slack channel placeholders (`#sales-approvals`, `#warm-signals`, `#icp-tuning`, `#ops-alerts`) with your channels.\n3. Connect your **HubSpot** credential on the two HubSpot upsert nodes.\n4. Activate the workflow. `Embers Trigger` registers and verifies the webhook automatically."
+      }
+    },
+    {
+      "id": "sticky-stage-1",
+      "name": "Stage 1 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -220
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 1060,
+        "height": 520,
+        "content": "## 1. Verified Signal Intake, Normalization & Deduplication\nReceives signed Embers webhooks, extracts name/grade/comment context, deduplicates retries by LinkedIn URN, and catches malformed payloads."
+      }
+    },
+    {
+      "id": "sticky-stage-2",
+      "name": "Stage 2 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        -220
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 340,
+        "height": 620,
+        "content": "## 2. ICP Tier Routing\nRoutes leads into Hot ICP (>=80), Warm ICP (60-79), or Low / Non-ICP."
+      }
+    },
+    {
+      "id": "sticky-stage-3",
+      "name": "Stage 3 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        -480
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 1060,
+        "height": 440,
+        "content": "## 3. Hot Lead: AI Opener Draft & Slack Human Approval\nDrafts a signal-grounded LinkedIn opener in Embers and waits for a rep to approve or reject directly in Slack."
+      }
+    },
+    {
+      "id": "sticky-stage-4",
+      "name": "Stage 4 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        -600
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 980,
+        "height": 820,
+        "content": "## 4. Closed-Loop Execution: CRM, HeyReach & Embers Writeback\nApproved leads upsert into HubSpot (or note LinkedIn-only enrollment), enroll in HeyReach, and mark Contacted. Rejected leads train Embers ICP scoring and dismiss cleanly."
+      }
+    },
+    {
+      "id": "sticky-stage-5",
+      "name": "Stage 5 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        40
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 1060,
+        "height": 540,
+        "content": "## 5. Warm ICP Nurture & Borderline ICP Audit\nWarm ICP leads (60-79) sync to HubSpot and notify #warm-signals. Borderline or non-ICP signals log to #icp-tuning for scoring review."
+      }
+    },
+    {
+      "id": "node-embers-trigger",
+      "name": "Embers Signal Trigger",
+      "type": "n8n-nodes-embers.embersTrigger",
+      "typeVersion": 1,
+      "position": [
+        60,
+        -40
+      ],
+      "parameters": {
+        "workspaceId": "YOUR_EMBERS_WORKSPACE_ID",
+        "events": [
+          "lead.created",
+          "lead.engagement.added",
+          "lead.changed"
+        ],
+        "options": {
+          "ignoreTestEvents": true,
+          "icpOnly": false,
+          "minScore": 0,
+          "toleranceSeconds": 300,
+          "webhookName": "n8n GTM Signal Engine"
+        }
+      },
+      "credentials": {
+        "embersApi": {
+          "id": "REPLACE_WITH_EMBERS_CREDENTIAL_ID",
+          "name": "Embers API"
+        }
+      }
+    },
+    {
+      "id": "node-normalize",
+      "name": "Normalize & Validate Signal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        -40
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map((item) => {\n  const body = item.json || {};\n  const lead = body.data?.lead || null;\n  const recent = body.data?.engagement?.recent?.[0] || body.data?.engagement?.engagements?.[0] || null;\n  const fullName = String(lead?.name || \"\").trim();\n  const parts = fullName ? fullName.split(/\\s+/) : [];\n  const score = Number(lead?.score ?? 0);\n  const grade = score >= 80 ? \"A\" : score >= 60 ? \"B\" : score >= 40 ? \"C\" : score >= 20 ? \"D\" : \"F\";\n  const storedEmail = String(lead?.contact?.email || \"\").trim();\n  const dedupeKey = String(lead?.linkedin_urn || lead?.id || \"\");\n  const isValid = Boolean(lead && lead.id && dedupeKey);\n  return {\n    json: {\n      is_valid: isValid,\n      event_id: String(body.id || \"\"),\n      event_type: String(body.type || \"lead.created\"),\n      workspace_id: String(body.account?.id || \"\"),\n      workspace_name: String(body.account?.name || \"\"),\n      dedupe_key: dedupeKey,\n      lead_id: String(lead?.id || \"\"),\n      linkedin_urn: String(lead?.linkedin_urn || \"\"),\n      linkedin_url: String(lead?.linkedin_url || \"\"),\n      full_name: fullName,\n      first_name: parts[0] || \"\",\n      last_name: parts.slice(1).join(\" \"),\n      title: String(lead?.title || \"\"),\n      company: String(lead?.company || \"\"),\n      company_website: String(lead?.company_website || \"\"),\n      company_size: String(lead?.company_size || \"\"),\n      score,\n      grade,\n      icp_match: lead?.icp_match === true,\n      icp_reason: String(lead?.icp_reason || \"No ICP explanation attached\"),\n      top_signals: Array.isArray(lead?.top_signals) ? lead.top_signals.join(\", \") : \"\",\n      has_email: Boolean(storedEmail),\n      email: storedEmail,\n      phone: String(lead?.contact?.phone || \"\"),\n      signal_type: String(recent?.engagement_type || \"engagement\"),\n      signal_author: String(recent?.post_author_name || \"watched profile\"),\n      signal_text: String(recent?.comment_text || recent?.post_snippet || \"\").slice(0, 240),\n      signal_post_url: String(recent?.post_url || \"\"),\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "node-dedupe",
+      "name": "Deduplicate by LinkedIn URN",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        580,
+        -40
+      ],
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.dedupe_key + \":\" + $json.event_type }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-valid-check",
+      "name": "Valid Lead Payload?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        840,
+        -40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-valid",
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-tier-switch",
+      "name": "Route by ICP & Score Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1220,
+        -40
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Hot ICP (>= 80)",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "hot-icp",
+                    "leftValue": "={{ $json.icp_match }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "id": "hot-score",
+                    "leftValue": "={{ $json.score }}",
+                    "rightValue": 80,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Warm ICP (60-79)",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "warm-icp",
+                    "leftValue": "={{ $json.icp_match }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "id": "warm-score-min",
+                    "leftValue": "={{ $json.score }}",
+                    "rightValue": 60,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  },
+                  {
+                    "id": "warm-score-max",
+                    "leftValue": "={{ $json.score }}",
+                    "rightValue": 80,
+                    "operator": {
+                      "type": "number",
+                      "operation": "lt"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Low or Non-ICP"
+        }
+      }
+    },
+    {
+      "id": "node-write-opener",
+      "name": "Draft Signal-Grounded Opener",
+      "type": "n8n-nodes-embers.embers",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        -300
+      ],
+      "parameters": {
+        "resource": "lead",
+        "operation": "writeOpener",
+        "workspaceId": "={{ $json.workspace_id }}",
+        "memberUuid": "={{ $json.lead_id }}",
+        "openerOptions": {
+          "messageType": "connection_request",
+          "tone": "direct",
+          "styleInstructions": "Reference the exact LinkedIn post or comment signal in one concise sentence. No generic flattery."
+        }
+      },
+      "credentials": {
+        "embersApi": {
+          "id": "REPLACE_WITH_EMBERS_CREDENTIAL_ID",
+          "name": "Embers API"
+        }
+      }
+    },
+    {
+      "id": "node-merge-opener",
+      "name": "Attach Drafted Opener to Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1840,
+        -300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-workspace",
+              "name": "workspace_id",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.workspace_id }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-lead-id",
+              "name": "lead_id",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.lead_id }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-name",
+              "name": "full_name",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.full_name }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-first",
+              "name": "first_name",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.first_name }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-last",
+              "name": "last_name",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.last_name }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-title",
+              "name": "title",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-company",
+              "name": "company",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.company }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-website",
+              "name": "company_website",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.company_website }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-linkedin",
+              "name": "linkedin_url",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.linkedin_url }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-score",
+              "name": "score",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.score }}",
+              "type": "number"
+            },
+            {
+              "id": "assign-grade",
+              "name": "grade",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.grade }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-reason",
+              "name": "icp_reason",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.icp_reason }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-signal",
+              "name": "signal_summary",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.signal_type + ' on ' + $('Route by ICP & Score Tier').item.json.signal_author + ($('Route by ICP & Score Tier').item.json.signal_text ? ': \"' + $('Route by ICP & Score Tier').item.json.signal_text + '\"' : '') }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-has-email",
+              "name": "has_email",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.has_email }}",
+              "type": "boolean"
+            },
+            {
+              "id": "assign-email",
+              "name": "email",
+              "value": "={{ $('Route by ICP & Score Tier').item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-opener",
+              "name": "opener_message",
+              "value": "={{ $json.message || $json.draft || $json.text || \"Draft ready in Embers\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-slack-approval",
+      "name": "Slack Approval: Enroll or Reject?",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2100,
+        -300
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#sales-approvals"
+        },
+        "message": "=*Hot Embers Lead (Grade {{ $json.grade }} | Score {{ $json.score }}/100)*\n*{{ $json.full_name }}* - {{ $json.title }} at {{ $json.company }}\n*Why ICP:* {{ $json.icp_reason }}\n*Signal:* {{ $json.signal_summary }}\n*LinkedIn:* {{ $json.linkedin_url }}\n*Email:* {{ $json.has_email ? $json.email : \"Not stored yet (LinkedIn outreach only)\" }}\n\n*Drafted Opener:*\n>{{ $json.opener_message }}",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Approve & Enroll",
+            "approveStyle": "primary",
+            "disapproveLabel": "Reject as Non-ICP",
+            "disapproveStyle": "danger"
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_SLACK_CREDENTIAL_ID",
+          "name": "Slack API"
+        }
+      }
+    },
+    {
+      "id": "node-approved-check",
+      "name": "Approved by Sales Rep?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2360,
+        -300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-approved",
+              "leftValue": "={{ $json.data.approved }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-hot-has-email",
+      "name": "Hot Lead Has Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2720,
+        -400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-hot-email",
+              "leftValue": "={{ $('Attach Drafted Opener to Lead').item.json.has_email }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-hubspot-hot",
+      "name": "Upsert Hot Contact in HubSpot",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [
+        3020,
+        -460
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "contact",
+        "operation": "upsert",
+        "email": "={{ $('Attach Drafted Opener to Lead').item.json.email }}",
+        "additionalFields": {
+          "firstName": "={{ $('Attach Drafted Opener to Lead').item.json.first_name }}",
+          "lastName": "={{ $('Attach Drafted Opener to Lead').item.json.last_name }}",
+          "jobTitle": "={{ $('Attach Drafted Opener to Lead').item.json.title }}",
+          "companyName": "={{ $('Attach Drafted Opener to Lead').item.json.company }}",
+          "websiteUrl": "={{ $('Attach Drafted Opener to Lead').item.json.company_website }}",
+          "leadStatus": "IN_PROGRESS"
+        }
+      },
+      "credentials": {
+        "hubspotOAuth2Api": {
+          "id": "REPLACE_WITH_HUBSPOT_CREDENTIAL_ID",
+          "name": "HubSpot OAuth2 API"
+        }
+      }
+    },
+    {
+      "id": "node-slack-no-email",
+      "name": "Note LinkedIn-Only Enrollment",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        3320,
+        -440
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#sales-approvals"
+        },
+        "text": "=*LinkedIn-Only Enrollment:* {{ $('Attach Drafted Opener to Lead').item.json.full_name }} ({{ $('Attach Drafted Opener to Lead').item.json.company }}) had no stored email, so HubSpot contact upsert was skipped while HeyReach outreach proceeds.",
+        "otherOptions": {}
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_SLACK_CREDENTIAL_ID",
+          "name": "Slack API"
+        }
+      }
+    },
+    {
+      "id": "node-push-heyreach",
+      "name": "Push Lead to HeyReach (Embers)",
+      "type": "n8n-nodes-embers.embers",
+      "typeVersion": 1,
+      "position": [
+        3020,
+        -260
+      ],
+      "parameters": {
+        "resource": "lead",
+        "operation": "push",
+        "workspaceId": "={{ $('Attach Drafted Opener to Lead').item.json.workspace_id }}",
+        "memberUuids": "={{ $('Attach Drafted Opener to Lead').item.json.lead_id }}",
+        "destination": "automation",
+        "pushOptions": {
+          "ignoreRules": false
+        }
+      },
+      "credentials": {
+        "embersApi": {
+          "id": "REPLACE_WITH_EMBERS_CREDENTIAL_ID",
+          "name": "Embers API"
+        }
+      }
+    },
+    {
+      "id": "node-mark-contacted",
+      "name": "Mark Lead Contacted in Embers",
+      "type": "n8n-nodes-embers.embers",
+      "typeVersion": 1,
+      "position": [
+        3320,
+        -260
+      ],
+      "parameters": {
+        "resource": "lead",
+        "operation": "updateStatus",
+        "workspaceId": "={{ $('Attach Drafted Opener to Lead').item.json.workspace_id }}",
+        "memberUuid": "={{ $('Attach Drafted Opener to Lead').item.json.lead_id }}",
+        "status": "contacted",
+        "updateFields": {
+          "note": "Approved via n8n Slack review; synced to HubSpot and pushed to HeyReach."
+        }
+      },
+      "credentials": {
+        "embersApi": {
+          "id": "REPLACE_WITH_EMBERS_CREDENTIAL_ID",
+          "name": "Embers API"
+        }
+      }
+    },
+    {
+      "id": "node-icp-feedback",
+      "name": "Record Negative ICP Feedback",
+      "type": "n8n-nodes-embers.embers",
+      "typeVersion": 1,
+      "position": [
+        2720,
+        -40
+      ],
+      "parameters": {
+        "resource": "icp",
+        "operation": "recordFeedback",
+        "workspaceId": "={{ $('Attach Drafted Opener to Lead').item.json.workspace_id }}",
+        "memberUuid": "={{ $('Attach Drafted Opener to Lead').item.json.lead_id }}",
+        "isIcp": false,
+        "icpFeedbackOptions": {
+          "reason": "Rejected as non-ICP during Slack human-in-the-loop review."
+        }
+      },
+      "credentials": {
+        "embersApi": {
+          "id": "REPLACE_WITH_EMBERS_CREDENTIAL_ID",
+          "name": "Embers API"
+        }
+      }
+    },
+    {
+      "id": "node-dismiss-lead",
+      "name": "Dismiss Lead in Embers",
+      "type": "n8n-nodes-embers.embers",
+      "typeVersion": 1,
+      "position": [
+        3020,
+        -40
+      ],
+      "parameters": {
+        "resource": "lead",
+        "operation": "updateStatus",
+        "workspaceId": "={{ $('Attach Drafted Opener to Lead').item.json.workspace_id }}",
+        "memberUuid": "={{ $('Attach Drafted Opener to Lead').item.json.lead_id }}",
+        "status": "dismissed",
+        "updateFields": {
+          "outcome": "not_relevant",
+          "note": "Dismissed via n8n Slack review after negative ICP feedback."
+        }
+      },
+      "credentials": {
+        "embersApi": {
+          "id": "REPLACE_WITH_EMBERS_CREDENTIAL_ID",
+          "name": "Embers API"
+        }
+      }
+    },
+    {
+      "id": "node-warm-has-email",
+      "name": "Warm Lead Has Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1580,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-warm-email",
+              "leftValue": "={{ $json.has_email }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-hubspot-warm",
+      "name": "Upsert Warm Contact in HubSpot",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        140
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "contact",
+        "operation": "upsert",
+        "email": "={{ $json.email }}",
+        "additionalFields": {
+          "firstName": "={{ $json.first_name }}",
+          "lastName": "={{ $json.last_name }}",
+          "jobTitle": "={{ $json.title }}",
+          "companyName": "={{ $json.company }}",
+          "websiteUrl": "={{ $json.company_website }}",
+          "leadStatus": "OPEN"
+        }
+      },
+      "credentials": {
+        "hubspotOAuth2Api": {
+          "id": "REPLACE_WITH_HUBSPOT_CREDENTIAL_ID",
+          "name": "HubSpot OAuth2 API"
+        }
+      }
+    },
+    {
+      "id": "node-slack-warm",
+      "name": "Post Warm Lead Digest to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2220,
+        220
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#warm-signals"
+        },
+        "text": "=*Warm ICP Signal (Grade {{ $('Route by ICP & Score Tier').item.json.grade }} | Score {{ $('Route by ICP & Score Tier').item.json.score }}/100)*\n*{{ $('Route by ICP & Score Tier').item.json.full_name }}* - {{ $('Route by ICP & Score Tier').item.json.title }} at {{ $('Route by ICP & Score Tier').item.json.company }}\n*Why ICP:* {{ $('Route by ICP & Score Tier').item.json.icp_reason }}\n*Profile:* {{ $('Route by ICP & Score Tier').item.json.linkedin_url }}",
+        "otherOptions": {}
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_SLACK_CREDENTIAL_ID",
+          "name": "Slack API"
+        }
+      }
+    },
+    {
+      "id": "node-slack-audit",
+      "name": "Log Borderline Lead to ICP Audit",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1580,
+        420
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#icp-tuning"
+        },
+        "text": "=*Low / Non-ICP Signal Logged (Score {{ $json.score }}/100)*\n{{ $json.full_name }} ({{ $json.title }} at {{ $json.company }}) - {{ $json.icp_reason }}\n{{ $json.linkedin_url }}",
+        "otherOptions": {}
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_SLACK_CREDENTIAL_ID",
+          "name": "Slack API"
+        }
+      }
+    },
+    {
+      "id": "node-slack-ops",
+      "name": "Alert Ops on Malformed Payload",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        840,
+        150
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#ops-alerts"
+        },
+        "text": "=*Embers Webhook Validation Warning*\nReceived event `{{ $json.event_id || \"unknown\" }}` (`{{ $json.event_type }}`) missing a valid lead ID or LinkedIn URN.",
+        "otherOptions": {}
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_SLACK_CREDENTIAL_ID",
+          "name": "Slack API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Embers Signal Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Validate Signal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Validate Signal": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate by LinkedIn URN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate by LinkedIn URN": {
+      "main": [
+        [
+          {
+            "node": "Valid Lead Payload?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Lead Payload?": {
+      "main": [
+        [
+          {
+            "node": "Route by ICP & Score Tier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Ops on Malformed Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by ICP & Score Tier": {
+      "main": [
+        [
+          {
+            "node": "Draft Signal-Grounded Opener",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Warm Lead Has Email?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Borderline Lead to ICP Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Signal-Grounded Opener": {
+      "main": [
+        [
+          {
+            "node": "Attach Drafted Opener to Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Drafted Opener to Lead": {
+      "main": [
+        [
+          {
+            "node": "Slack Approval: Enroll or Reject?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Approval: Enroll or Reject?": {
+      "main": [
+        [
+          {
+            "node": "Approved by Sales Rep?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved by Sales Rep?": {
+      "main": [
+        [
+          {
+            "node": "Hot Lead Has Email?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Push Lead to HeyReach (Embers)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Negative ICP Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot Lead Has Email?": {
+      "main": [
+        [
+          {
+            "node": "Upsert Hot Contact in HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Note LinkedIn-Only Enrollment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Push Lead to HeyReach (Embers)": {
+      "main": [
+        [
+          {
+            "node": "Mark Lead Contacted in Embers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Negative ICP Feedback": {
+      "main": [
+        [
+          {
+            "node": "Dismiss Lead in Embers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Warm Lead Has Email?": {
+      "main": [
+        [
+          {
+            "node": "Upsert Warm Contact in HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Warm Lead Digest to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Warm Contact in HubSpot": {
+      "main": [
+        [
+          {
+            "node": "Post Warm Lead Digest to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Embers"
+    },
+    {
+      "name": "LinkedIn"
+    },
+    {
+      "name": "B2B Sales"
+    },
+    {
+      "name": "HubSpot"
+    },
+    {
+      "name": "Slack"
+    }
+  ]
+}

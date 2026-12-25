@@ -45,6 +45,10 @@ Resources and operations:
 2. Paste the key into the **Embers API** credential in n8n and keep **Base URL** set to `https://api.useembers.com`.
 3. Click **Test** to verify access via `GET /api/v1/accounts/`.
 
+## Ready-to-Import Workflow Template
+
+Import [`templates/linkedin-signal-slack-approval-hubspot-heyreach.json`](templates/linkedin-signal-slack-approval-hubspot-heyreach.json) into n8n for a complete 21-node GTM workflow: verified Embers LinkedIn signal intake, URN deduplication, 3-tier ICP routing, AI opener drafting, interactive Slack human-in-the-loop approval, HubSpot contact upsert, HeyReach enrollment, and Embers status or negative ICP feedback writeback.
+
 ## Development
 
 ```bash
