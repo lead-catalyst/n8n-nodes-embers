@@ -1,0 +1,19 @@
+{
+	"node": "n8n-nodes-embers.embers",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Sales", "Marketing & Content"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://useembers.com/help/integrations/mcp/"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://useembers.com/help/integrations/n8n/"
+			}
+		]
+	},
+	"alias": ["linkedin", "buying signals", "icp", "leads", "sales intelligence"]
+}

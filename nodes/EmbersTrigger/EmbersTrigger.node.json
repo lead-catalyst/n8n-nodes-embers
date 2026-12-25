@@ -1,0 +1,19 @@
+{
+	"node": "n8n-nodes-embers.embersTrigger",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Sales", "Marketing & Content"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://useembers.com/help/integrations/verify-webhook-signatures/"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://useembers.com/help/integrations/n8n/"
+			}
+		]
+	},
+	"alias": ["linkedin", "buying signals", "intent", "webhook", "leads"]
+}
