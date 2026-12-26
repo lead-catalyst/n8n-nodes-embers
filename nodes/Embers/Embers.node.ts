@@ -217,9 +217,26 @@ export class Embers implements INodeType {
 				description:
 					'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
 				displayOptions: {
-					hide: {
+					show: {
+						resource: ['company', 'icp', 'lead'],
+					},
+				},
+			},
+			{
+				displayName: 'Workspace Name or ID',
+				name: 'workspaceId',
+				type: 'options',
+				typeOptions: {
+					loadOptionsMethod: 'getWorkspaces',
+				},
+				required: true,
+				default: '',
+				description:
+					'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+				displayOptions: {
+					show: {
 						resource: ['workspace'],
-						operation: ['getAll'],
+						operation: ['getStats'],
 					},
 				},
 			},
@@ -722,7 +739,7 @@ export class Embers implements INodeType {
 					);
 				} else if (resource === 'lead') {
 					if (operation === 'getAll') {
-						const limit = this.getNodeParameter('limit', i) as number;
+						const limit = this.getNodeParameter('limit', i, 50) as number;
 						const filters = this.getNodeParameter('leadFilters', i, {}) as IDataObject;
 						const qs: IDataObject = { page_size: limit };
 						if (filters.isIcp !== undefined) qs.is_icp = filters.isIcp;
@@ -868,7 +885,7 @@ export class Embers implements INodeType {
 					}
 				} else if (resource === 'company') {
 					if (operation === 'getAll') {
-						const limit = this.getNodeParameter('limit', i) as number;
+						const limit = this.getNodeParameter('limit', i, 50) as number;
 						const filters = this.getNodeParameter('companyFilters', i, {}) as IDataObject;
 						const qs: IDataObject = { page_size: limit };
 						if (filters.isIcp !== undefined) qs.is_icp = filters.isIcp;

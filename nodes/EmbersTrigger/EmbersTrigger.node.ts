@@ -131,7 +131,7 @@ export class EmbersTrigger implements INodeType {
 						displayName: 'Ignore Test Events',
 						name: 'ignoreTestEvents',
 						type: 'boolean',
-						default: true,
+						default: false,
 						description: 'Whether to ignore webhook.test pings once your workflow is live',
 					},
 					{
@@ -303,7 +303,7 @@ export class EmbersTrigger implements INodeType {
 		}
 
 		const events = this.getNodeParameter('events', ['lead.created']) as string[];
-		const ignoreTestEvents = options.ignoreTestEvents !== false;
+		const ignoreTestEvents = Boolean(options.ignoreTestEvents);
 		const icpOnly = Boolean(options.icpOnly);
 		const minScore = Number(options.minScore ?? 0);
 

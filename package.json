@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-embers",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "n8n community nodes for Embers: verified LinkedIn buying-signal webhook triggers and lead, ICP, company, and destination actions.",
 	"license": "MIT",
 	"homepage": "https://useembers.com/help/integrations/n8n/",
