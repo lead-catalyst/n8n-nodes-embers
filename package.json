@@ -20,7 +20,10 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/lead-catalyst/n8n-nodes-embers.git"
+		"url": "git+https://github.com/lead-catalyst/n8n-nodes-embers.git"
+	},
+	"publishConfig": {
+		"access": "public"
 	},
 	"scripts": {
 		"build": "n8n-node build",
